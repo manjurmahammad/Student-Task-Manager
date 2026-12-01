@@ -195,6 +195,7 @@ export function useTasks() {
     stats,
     filters,
     hasActiveFilters,
+    isLoading: false,
     editingTask,
     feedback,
     addTask,

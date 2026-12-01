@@ -1,7 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import App from '../../src/App.jsx';
+import DashboardStats from '../../src/components/DashboardStats.jsx';
+import TaskList from '../../src/components/TaskList.jsx';
+import { THEME_STORAGE_KEY } from '../../src/hooks/useTheme.js';
 import { STORAGE_KEY } from '../../src/services/taskStorage.js';
 import { getTodayLocalISO } from '../../src/utils/dateUtils.js';
 
@@ -362,5 +367,330 @@ describe('Student Task Manager Integration - User Story 5', () => {
     // Task list uses responsive mobile-first single column -> md 2-column grid
     const listSection = screen.getByRole('region', { name: /task list/i });
     expect(listSection).toHaveClass('grid-cols-1', 'md:grid-cols-2');
+  });
+});
+
+describe('Student Task Manager Integration - Theme Switching & System Sync', () => {
+  function createMatchMediaMock(initialDark = false) {
+    let matchesDark = initialDark;
+    const listeners = new Set();
+
+    window.matchMedia = vi.fn().mockImplementation((query) => ({
+      get matches() {
+        return query === '(prefers-color-scheme: dark)' ? matchesDark : false;
+      },
+      media: query,
+      onchange: null,
+      addListener: vi.fn((cb) => listeners.add(cb)),
+      removeListener: vi.fn((cb) => listeners.delete(cb)),
+      addEventListener: vi.fn((event, cb) => {
+        if (event === 'change') {
+          listeners.add(cb);
+        }
+      }),
+      removeEventListener: vi.fn((event, cb) => {
+        if (event === 'change') {
+          listeners.delete(cb);
+        }
+      }),
+      dispatchEvent: vi.fn(),
+    }));
+
+    return {
+      setDark(nextDark) {
+        matchesDark = nextDark;
+        const event = { matches: nextDark, media: '(prefers-color-scheme: dark)' };
+        listeners.forEach((cb) => cb(event));
+      },
+    };
+  }
+
+  it('switches among Light, Dark, and System modes and persists preference across remounts', async () => {
+    const user = userEvent.setup();
+    createMatchMediaMock(false);
+
+    const { unmount } = render(<App />);
+
+    const themeGroup = screen.getByRole('group', { name: /theme preference/i });
+    const lightBtn = within(themeGroup).getByRole('button', { name: /light/i });
+    const darkBtn = within(themeGroup).getByRole('button', { name: /dark/i });
+    const systemBtn = within(themeGroup).getByRole('button', { name: /system/i });
+
+    // Defaults to System (light OS)
+    expect(systemBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(document.documentElement).not.toHaveClass('dark');
+
+    // Switch to Dark Mode
+    await user.click(darkBtn);
+    expect(darkBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(document.documentElement).toHaveClass('dark');
+    expect(document.documentElement.style.colorScheme).toBe('dark');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+
+    // Persists Dark across remount
+    unmount();
+    render(<App />);
+    expect(document.documentElement).toHaveClass('dark');
+    expect(
+      within(screen.getByRole('group', { name: /theme preference/i })).getByRole('button', {
+        name: /dark/i,
+      })
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // Switch to Light Mode and verify persistence
+    await user.click(
+      within(screen.getByRole('group', { name: /theme preference/i })).getByRole('button', {
+        name: /light/i,
+      })
+    );
+    expect(document.documentElement).not.toHaveClass('dark');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+
+    // Switch back to System Mode
+    await user.click(
+      within(screen.getByRole('group', { name: /theme preference/i })).getByRole('button', {
+        name: /system/i,
+      })
+    );
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
+  });
+
+  it('tracks live OS preference changes in System mode and ignores them when overridden', async () => {
+    const user = userEvent.setup();
+    const osTheme = createMatchMediaMock(true);
+
+    render(<App />);
+
+    // Defaults to System matching OS dark preference
+    expect(document.documentElement).toHaveClass('dark');
+    const themeGroup = screen.getByRole('group', { name: /theme preference/i });
+    expect(within(themeGroup).getByRole('button', { name: /system/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+
+    // Live OS switch to light updates app immediately while in System mode
+    act(() => {
+      osTheme.setDark(false);
+    });
+    expect(document.documentElement).not.toHaveClass('dark');
+    expect(document.documentElement.style.colorScheme).toBe('light');
+
+    // Live OS switch back to dark updates app immediately while in System mode
+    act(() => {
+      osTheme.setDark(true);
+    });
+    expect(document.documentElement).toHaveClass('dark');
+    expect(document.documentElement.style.colorScheme).toBe('dark');
+
+    // Explicit Light override ignores OS dark preference
+    await user.click(within(themeGroup).getByRole('button', { name: /light/i }));
+    expect(document.documentElement).not.toHaveClass('dark');
+    act(() => {
+      osTheme.setDark(true);
+    });
+    expect(document.documentElement).not.toHaveClass('dark');
+
+    // Explicit Dark override ignores OS light preference, then switching to System syncs to OS Light immediately
+    await user.click(within(themeGroup).getByRole('button', { name: /dark/i }));
+    expect(document.documentElement).toHaveClass('dark');
+    act(() => {
+      osTheme.setDark(false);
+    });
+    expect(document.documentElement).toHaveClass('dark');
+
+    await user.click(within(themeGroup).getByRole('button', { name: /system/i }));
+    expect(document.documentElement).not.toHaveClass('dark');
+    expect(document.documentElement.style.colorScheme).toBe('light');
+  });
+});
+
+describe('Student Task Manager Integration - Redesigned SaaS Layout, States & Accessibility', () => {
+  function hexToLuminance(hex) {
+    const clean = hex.replace('#', '');
+    const values = [0, 2, 4].map((idx) => {
+      const channel = parseInt(clean.slice(idx, idx + 2), 16) / 255;
+      return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * values[0] + 0.7152 * values[1] + 0.0722 * values[2];
+  }
+
+  function contrastRatio(hexA, hexB) {
+    const lumA = hexToLuminance(hexA);
+    const lumB = hexToLuminance(hexB);
+    const lighter = Math.max(lumA, lumB);
+    const darker = Math.min(lumA, lumB);
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  it('uses a responsive two-column desktop workspace and preserves component instances across theme switches', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const workspace = screen.getByTestId('dashboard-workspace');
+    expect(workspace).toHaveClass('grid-cols-1', 'lg:grid-cols-12');
+
+    const formHeading = screen.getByRole('heading', { name: /add new task/i });
+    const formAside = formHeading.closest('aside');
+    expect(formAside).toHaveClass('lg:col-span-4', 'lg:sticky');
+
+    // Switching themes updates document class without remounting/duplicating components
+    const themeGroup = screen.getByRole('group', { name: /theme preference/i });
+    await user.click(within(themeGroup).getByRole('button', { name: /dark/i }));
+    expect(document.documentElement).toHaveClass('dark');
+    expect(screen.getByRole('heading', { name: /add new task/i })).toBe(formHeading);
+  });
+
+  it('renders reusable LoadingSkeleton components for stats and tasks in Light and Dark modes', () => {
+    document.documentElement.classList.add('dark');
+    const { rerender } = render(
+      <>
+        <DashboardStats stats={{}} isLoading />
+        <TaskList tasks={[]} isLoading />
+      </>
+    );
+
+    const loadingRegions = screen.getAllByRole('status');
+    expect(loadingRegions).toHaveLength(2);
+    expect(loadingRegions[0]).toHaveAttribute('aria-busy', 'true');
+    expect(loadingRegions[1]).toHaveAttribute('aria-busy', 'true');
+
+    document.documentElement.classList.remove('dark');
+    rerender(
+      <>
+        <DashboardStats stats={{}} isLoading={false} />
+        <TaskList tasks={[]} totalTaskCount={0} isLoading={false} />
+      </>
+    );
+
+    expect(screen.getByTestId('stat-total')).toHaveTextContent('0');
+    expect(screen.getByText(/no tasks yet/i)).toBeInTheDocument();
+  });
+
+  it('preserves full task CRUD, overdue stats, filtering, and search while Dark Mode is active', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    render(<App />);
+
+    expect(document.documentElement).toHaveClass('dark');
+
+    // Create overdue and normal tasks in Dark Mode
+    await user.type(screen.getByLabelText(/title/i), 'Dark Mode Essay');
+    await user.selectOptions(screen.getByLabelText(/^priority$/i), 'High');
+    await user.type(screen.getByLabelText(/due date/i), getLocalDateOffset(-2));
+    await user.click(screen.getByRole('button', { name: /add task/i }));
+
+    expect(screen.getByRole('status')).toHaveTextContent(/task created/i);
+    expect(screen.getByTestId('stat-total')).toHaveTextContent('1');
+    expect(screen.getByTestId('stat-overdue')).toHaveTextContent('1');
+
+    // Filter & search in Dark Mode
+    await user.type(screen.getByLabelText(/search tasks/i), 'Essay');
+    const card = screen.getByText('Dark Mode Essay').closest('article');
+    expect(within(card).getByText('Overdue')).toBeInTheDocument();
+
+    // Complete & delete in Dark Mode
+    await user.click(within(card).getByRole('button', { name: /^complete$/i }));
+    expect(screen.getByTestId('stat-completed')).toHaveTextContent('1');
+    expect(screen.getByTestId('stat-overdue')).toHaveTextContent('0');
+
+    await user.click(within(card).getByRole('button', { name: /^delete$/i }));
+    await user.click(within(card).getByRole('button', { name: /^confirm$/i }));
+    expect(screen.getByTestId('stat-total')).toHaveTextContent('0');
+    expect(document.documentElement).toHaveClass('dark');
+  });
+
+  it('exposes semantic landmarks, keyboard-accessible theme buttons, and WCAG AA contrast tokens', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toBeInTheDocument();
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
+
+    const themeGroup = screen.getByRole('group', { name: /theme preference/i });
+    const buttons = within(themeGroup).getAllByRole('button');
+    expect(buttons).toHaveLength(3);
+    buttons.forEach((btn) => {
+      expect(btn).toHaveClass('focus-visible:ring-2');
+      expect(btn).toHaveAttribute('aria-pressed');
+    });
+
+    // Keyboard activation on Dark Mode button
+    buttons[1].focus();
+    expect(buttons[1]).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(buttons[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(document.documentElement).toHaveClass('dark');
+
+    // Verify Light and Dark CSS token hex pairs meet WCAG AA contrast (>= 4.5:1)
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+    const extractVar = (block, name) => {
+      const match = block.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`));
+      return match ? match[1] : null;
+    };
+    const lightBlock = css.split('.dark {')[0];
+    const darkBlock = css.split('.dark {')[1];
+
+    expect(
+      contrastRatio(
+        extractVar(lightBlock, '--color-text-primary'),
+        extractVar(lightBlock, '--color-surface')
+      )
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(
+        extractVar(lightBlock, '--color-text-secondary'),
+        extractVar(lightBlock, '--color-bg-subtle')
+      )
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(
+        extractVar(darkBlock, '--color-text-primary'),
+        extractVar(darkBlock, '--color-surface')
+      )
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(
+        extractVar(darkBlock, '--color-text-muted'),
+        extractVar(darkBlock, '--color-surface')
+      )
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#ffffff', extractVar(darkBlock, '--color-accent'))).toBeGreaterThanOrEqual(
+      4.5
+    );
+  });
+
+  it('displays remaining days countdown on tasks and shows warnings when any task is overdue', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Task due in 3 days shows remaining days badge and no overdue warning
+    await user.type(screen.getByLabelText(/title/i), 'Upcoming Project');
+    await user.type(screen.getByLabelText(/due date/i), getLocalDateOffset(3));
+    await user.click(screen.getByRole('button', { name: /add task/i }));
+
+    const upcomingCard = screen.getByText('Upcoming Project').closest('article');
+    expect(within(upcomingCard).getByText('3 days remaining')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /overdue task warning/i })).not.toBeInTheDocument();
+
+    // Task due 2 days ago shows card warning + dashboard overdue warning banner
+    await user.type(screen.getByLabelText(/title/i), 'Late Assignment');
+    await user.type(screen.getByLabelText(/due date/i), getLocalDateOffset(-2));
+    await user.click(screen.getByRole('button', { name: /add task/i }));
+
+    const lateCard = screen.getByText('Late Assignment').closest('article');
+    expect(within(lateCard).getByText('Overdue by 2 days')).toBeInTheDocument();
+    expect(
+      within(lateCard).getByText(/warning: overdue by 2 days/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /overdue task warning/i })).toHaveTextContent(
+      /warning: you have 1 overdue task/i
+    );
+
+    // Completing the overdue task clears both the card warning and dashboard warning
+    await user.click(within(lateCard).getByRole('button', { name: /^complete$/i }));
+    expect(within(lateCard).queryByText(/warning: overdue/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /overdue task warning/i })).not.toBeInTheDocument();
   });
 });
