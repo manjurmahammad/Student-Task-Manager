@@ -8,8 +8,11 @@ const INITIAL_VALUES = {
   dueDate: '',
 };
 
+const INPUT_BASE_CLASS =
+  'mt-1.5 block w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-focus-ring/25';
+
 /**
- * Reusable create/edit task form with inline validation and rapid-submit protection.
+ * Reusable create/edit task form with SaaS surface styling, inline validation, and rapid-submit protection.
  */
 export function TaskForm({ editingTask = null, onSubmit, onCancelEdit }) {
   const [values, setValues] = useState(INITIAL_VALUES);
@@ -101,16 +104,23 @@ export function TaskForm({ editingTask = null, onSubmit, onCancelEdit }) {
   return (
     <section
       aria-labelledby="task-form-heading"
-      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6"
+      className="rounded-2xl border border-border bg-surface p-5 shadow-elevated transition-colors sm:p-6"
     >
-      <h2 id="task-form-heading" className="text-lg font-semibold text-slate-900">
-        {isEditing ? 'Edit Task' : 'Add New Task'}
-      </h2>
+      <div className="border-b border-border pb-3">
+        <h2 id="task-form-heading" className="text-lg font-semibold tracking-tight text-text-primary">
+          {isEditing ? 'Edit Task' : 'Add New Task'}
+        </h2>
+        <p className="mt-0.5 text-xs text-text-secondary">
+          {isEditing
+            ? 'Update task details or cancel to keep existing values.'
+            : 'Capture homework, exams, or study milestones.'}
+        </p>
+      </div>
 
       <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
         <div>
-          <label htmlFor="task-title" className="block text-sm font-medium text-slate-700">
-            Title <span className="text-red-600">*</span>
+          <label htmlFor="task-title" className="block text-sm font-medium text-text-secondary">
+            Title <span className="text-danger-text">*</span>
           </label>
           <input
             id="task-title"
@@ -121,17 +131,17 @@ export function TaskForm({ editingTask = null, onSubmit, onCancelEdit }) {
             placeholder="e.g., Read Chapter 4 for Biology"
             aria-invalid={Boolean(errors.title)}
             aria-describedby={errors.title ? 'task-title-error' : undefined}
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className={INPUT_BASE_CLASS}
           />
           {errors.title && (
-            <p id="task-title-error" className="mt-1 text-xs font-medium text-red-600">
+            <p id="task-title-error" className="mt-1.5 text-xs font-medium text-danger-text">
               {errors.title}
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor="task-description" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="task-description" className="block text-sm font-medium text-text-secondary">
             Description
           </label>
           <textarea
@@ -143,18 +153,18 @@ export function TaskForm({ editingTask = null, onSubmit, onCancelEdit }) {
             placeholder="Optional notes, textbook pages, or assignment details"
             aria-invalid={Boolean(errors.description)}
             aria-describedby={errors.description ? 'task-description-error' : undefined}
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className={INPUT_BASE_CLASS}
           />
           {errors.description && (
-            <p id="task-description-error" className="mt-1 text-xs font-medium text-red-600">
+            <p id="task-description-error" className="mt-1.5 text-xs font-medium text-danger-text">
               {errors.description}
             </p>
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
           <div>
-            <label htmlFor="task-priority" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="task-priority" className="block text-sm font-medium text-text-secondary">
               Priority
             </label>
             <select
@@ -163,7 +173,7 @@ export function TaskForm({ editingTask = null, onSubmit, onCancelEdit }) {
               value={values.priority}
               onChange={handleFieldChange('priority')}
               aria-invalid={Boolean(errors.priority)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className={INPUT_BASE_CLASS}
             >
               {VALID_PRIORITIES.map((priority) => (
                 <option key={priority} value={priority}>
@@ -172,12 +182,12 @@ export function TaskForm({ editingTask = null, onSubmit, onCancelEdit }) {
               ))}
             </select>
             {errors.priority && (
-              <p className="mt-1 text-xs font-medium text-red-600">{errors.priority}</p>
+              <p className="mt-1.5 text-xs font-medium text-danger-text">{errors.priority}</p>
             )}
           </div>
 
           <div>
-            <label htmlFor="task-due-date" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="task-due-date" className="block text-sm font-medium text-text-secondary">
               Due Date
             </label>
             <input
@@ -188,29 +198,29 @@ export function TaskForm({ editingTask = null, onSubmit, onCancelEdit }) {
               onChange={handleFieldChange('dueDate')}
               aria-invalid={Boolean(errors.dueDate)}
               aria-describedby={errors.dueDate ? 'task-due-date-error' : undefined}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className={INPUT_BASE_CLASS}
             />
             {errors.dueDate && (
-              <p id="task-due-date-error" className="mt-1 text-xs font-medium text-red-600">
+              <p id="task-due-date-error" className="mt-1.5 text-xs font-medium text-danger-text">
                 {errors.dueDate}
               </p>
             )}
           </div>
         </div>
 
-        <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-end">
+        <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:items-center sm:justify-end">
           {isEditing && onCancelEdit && (
             <button
               type="button"
               onClick={onCancelEdit}
-              className="inline-flex w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2 sm:w-auto"
+              className="inline-flex w-full items-center justify-center rounded-xl border border-border-strong bg-surface px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:bg-surface-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring sm:w-auto"
             >
               Cancel
             </button>
           )}
           <button
             type="submit"
-            className="inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
+            className="inline-flex w-full items-center justify-center rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-card transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:w-auto"
           >
             {isEditing ? 'Save Changes' : 'Add Task'}
           </button>

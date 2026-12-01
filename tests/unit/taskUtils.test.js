@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { getTodayLocalISO, isTaskOverdue } from '../../src/utils/dateUtils.js';
+import {
+  getDaysRemaining,
+  getDueCountdownInfo,
+  getTodayLocalISO,
+  isTaskOverdue,
+} from '../../src/utils/dateUtils.js';
 import { computeDashboardStats, filterTasks } from '../../src/utils/taskUtils.js';
 
 describe('dateUtils & computeDashboardStats', () => {
@@ -16,6 +21,49 @@ describe('dateUtils & computeDashboardStats', () => {
     expect(isTaskOverdue({ status: 'Pending', dueDate: '2026-12-01' }, today)).toBe(false);
     expect(isTaskOverdue({ status: 'Pending', dueDate: '' }, today)).toBe(false);
     expect(isTaskOverdue({ status: 'Completed', dueDate: '2026-11-20' }, today)).toBe(false);
+  });
+
+  it('calculates remaining days and overdue warnings accurately across dates and statuses', () => {
+    const today = '2026-11-30';
+
+    expect(getDaysRemaining('2026-12-03', today)).toBe(3);
+    expect(getDaysRemaining('2026-11-30', today)).toBe(0);
+    expect(getDaysRemaining('2026-11-28', today)).toBe(-2);
+    expect(getDaysRemaining('', today)).toBeNull();
+
+    expect(getDueCountdownInfo({ status: 'Pending', dueDate: '2026-12-03' }, today)).toEqual({
+      daysRemaining: 3,
+      label: '3 days remaining',
+      tone: 'info',
+      isOverdue: false,
+      warningMessage: null,
+    });
+
+    expect(getDueCountdownInfo({ status: 'Pending', dueDate: '2026-12-01' }, today)).toEqual({
+      daysRemaining: 1,
+      label: '1 day remaining',
+      tone: 'warning',
+      isOverdue: false,
+      warningMessage: null,
+    });
+
+    expect(getDueCountdownInfo({ status: 'Pending', dueDate: '2026-11-30' }, today)).toEqual({
+      daysRemaining: 0,
+      label: 'Due today (0 days remaining)',
+      tone: 'warning',
+      isOverdue: false,
+      warningMessage: null,
+    });
+
+    expect(getDueCountdownInfo({ status: 'Pending', dueDate: '2026-11-28' }, today)).toEqual({
+      daysRemaining: -2,
+      label: 'Overdue by 2 days',
+      tone: 'danger',
+      isOverdue: true,
+      warningMessage: 'Warning: Overdue by 2 days. Please complete or reschedule this task.',
+    });
+
+    expect(getDueCountdownInfo({ status: 'Completed', dueDate: '2026-11-28' }, today)).toBeNull();
   });
 
   it('computes accurate dashboard summary counts for zero and mixed tasks', () => {
