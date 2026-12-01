@@ -1,0 +1,38 @@
+# Dependencies (npm)
+node_modules/
+
+# Vite build outputs & cache
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# Testing & coverage (Vitest)
+coverage/
+.vitest/
+
+# Environment variables & local overrides
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Python bytecode cache (from .specify/scripts/powershell/markdown_sections.py)
+__pycache__/
+*.py[cod]
+
+# IDE & Editor files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# OS generated files
+.DS_Store
+Thumbs.db
+Desktop.ini
